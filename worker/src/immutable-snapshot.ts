@@ -1,3 +1,5 @@
+export const DRIVE_MIRROR_STRATEGY = 'immutable-snapshot:v1';
+
 /** A content-addressed Drive snapshot is never updated in place. */
 export type SnapshotStore = {
   find(name: string): Promise<string[]>;
