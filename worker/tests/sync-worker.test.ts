@@ -6,6 +6,7 @@ import { verifyGoogleIdToken } from '../src/auth';
 import { createApp, type IdTokenVerifier } from '../src/index';
 import type { GoogleIdentity, WorkerEnv } from '../src/env';
 import { DriveMirrorError } from '../src/google-drive';
+import { DRIVE_MIRROR_STRATEGY } from '../src/immutable-snapshot';
 import { LEARNING_RESET_EPOCH, LEARNING_RESET_EPOCH_HEADER } from '../../src/sync/learning-reset-epoch';
 
 const OWNER_EMAIL = 'amirhoseinlotfalizadeprogramer@gmail.com';
@@ -210,6 +211,12 @@ describe('Math Scratchpad sync Worker API and SQLite Durable Object', () => {
     expect(health.status).toBe(200);
     expect(health.headers.get('Access-Control-Allow-Origin')).toBe(ALLOWED_ORIGIN);
     expect(health.headers.get('Cache-Control')).toBe('no-store');
+    await expect(health.json()).resolves.toMatchObject({
+      ok: true,
+      service: 'math-scratchpad-sync',
+      driveStrategy: DRIVE_MIRROR_STRATEGY,
+      signature: null,
+    });
     const apiResponse = await call(app, '/sync', { token: 'valid-test-token', origin: ALLOWED_ORIGIN });
     expect(apiResponse.headers.get('Access-Control-Allow-Origin')).toBe(ALLOWED_ORIGIN);
 
@@ -230,6 +237,26 @@ describe('Math Scratchpad sync Worker API and SQLite Durable Object', () => {
     expect(foreign.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const badPreflight = await call(app, '/events', { method: 'OPTIONS', origin: 'https://example.com' });
     expect(badPreflight.status).toBe(403);
+  });
+
+  it('reports the deployed release identity through /health', async () => {
+    const app = createApp(validVerifier);
+    const signedEnv = {
+      ...testEnv,
+      RELEASE_ENV: 'production',
+      RELEASE_SHA: 'a'.repeat(40),
+      RELEASE_SIGNATURE: 'b'.repeat(64),
+    } as WorkerEnv;
+    const response = await app.fetch(new Request('https://worker.test/health'), signedEnv);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      service: 'math-scratchpad-sync',
+      env: 'production',
+      sha: 'a'.repeat(40),
+      signature: 'b'.repeat(64),
+      driveStrategy: DRIVE_MIRROR_STRATEGY,
+    });
   });
 
   it('requires a bearer ID token and the one configured owner email', async () => {

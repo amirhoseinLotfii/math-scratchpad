@@ -1,0 +1,25 @@
+name: Worker deploy drift check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: worker-drift-check
+  cancel-in-progress: false
+jobs:
+  verify-production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify production Worker matches this commit
+        env:
+          WORKER_HEALTH_URL: ${{ vars.WORKER_HEALTH_URL || 'https://math-scratchpad-sync.math-scratchpad-redux.workers.dev/health' }}
+          WORKERS_CI_COMMIT_SHA: ${{ github.sha }}
+        run: node scripts/check-worker-deploy.mjs

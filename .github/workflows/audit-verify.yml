@@ -20,6 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:browser:prepare
+      - run: sudo apt-get update
       - run: npx playwright install --with-deps chromium
       - name: Audit unit, Worker, and browser regressions
         id: audit

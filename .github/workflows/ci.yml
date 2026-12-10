@@ -21,6 +21,7 @@ jobs:
         run: node scripts/verify-vendored-ui-skill.mjs
       - run: npm ci
       - run: npm run test:browser:prepare
+      - run: sudo apt-get update
       - run: npx playwright install --with-deps firefox webkit
       - run: npm run test:gate
       - run: npm run build

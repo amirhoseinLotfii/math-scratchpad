@@ -4,6 +4,7 @@ import { verifyGoogleIdToken } from './auth';
 import { readBoundedBody } from './body';
 import type { GoogleIdentity, WorkerEnv } from './env';
 import { generateSessionToken, hashSessionToken, isSessionToken, isWellFormedSessionToken } from './session';
+import { DRIVE_MIRROR_STRATEGY } from './immutable-snapshot';
 import { isValidLearningResetEpoch, LEARNING_RESET_EPOCH_HEADER } from '../../src/sync/learning-reset-epoch';
 
 const MAX_BODY_BYTES = 250_000;
@@ -98,6 +99,8 @@ export function createApp(verifyToken: IdTokenVerifier = verifyGoogleIdToken) {
     service: 'math-scratchpad-sync',
     env: c.env.RELEASE_ENV ?? 'production',
     sha: c.env.RELEASE_SHA ?? null,
+    signature: c.env.RELEASE_SIGNATURE ?? null,
+    driveStrategy: DRIVE_MIRROR_STRATEGY,
   }), c));
 
   const ownerStub = (env: WorkerEnv) => env.EVENT_STORE.get(env.EVENT_STORE.idFromName(env.OWNER_EMAIL.trim().toLowerCase()));
