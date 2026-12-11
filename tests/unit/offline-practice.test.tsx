@@ -78,14 +78,39 @@ describe('offline practice bank import', () => {
 
 describe('offline practice isolated store', () => {
   it('restores the offline session after a reload-style re-creation', async () => {
-    const first = createOfflinePracticeStore();
+    const context = { bankId: 'OFF', version: 'v1', selection: 'hard' as const };
+    const first = createOfflinePracticeStore(context);
     first.store.dispatch(actions.command({ type: 'digit', value: '7' }));
     await first.flush();
-    const second = createOfflinePracticeStore();
+    const second = createOfflinePracticeStore(context);
     const restored = second.store.getState().doc.exercises[0]!.steps[0]!;
     expect(stepLatex(restored)).toContain('7');
     first.dispose();
     second.dispose();
+  });
+
+  it('resumes only when the bank id, version and selection all match the practice context', async () => {
+    const context = { bankId: 'OFF', version: 'v1', selection: 'hard' as const };
+    const first = createOfflinePracticeStore(context);
+    first.store.dispatch(actions.command({ type: 'digit', value: '7' }));
+    await first.flush();
+
+    const sameContext = createOfflinePracticeStore(context);
+    expect(stepLatex(sameContext.store.getState().doc.exercises[0]!.steps[0]!)).toContain('7');
+    sameContext.dispose();
+
+    const versionChanged = createOfflinePracticeStore({ ...context, version: 'v2' });
+    expect(stepLatex(versionChanged.store.getState().doc.exercises[0]!.steps[0]!)).not.toContain('7');
+    versionChanged.dispose();
+
+    const selectionChanged = createOfflinePracticeStore({ ...context, selection: 'all' as const });
+    expect(stepLatex(selectionChanged.store.getState().doc.exercises[0]!.steps[0]!)).not.toContain('7');
+    selectionChanged.dispose();
+
+    const bankChanged = createOfflinePracticeStore({ ...context, bankId: 'OTHER' });
+    expect(stepLatex(bankChanged.store.getState().doc.exercises[0]!.steps[0]!)).not.toContain('7');
+    bankChanged.dispose();
+    first.dispose();
   });
 });
 
