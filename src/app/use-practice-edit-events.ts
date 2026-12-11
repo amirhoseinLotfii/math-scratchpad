@@ -5,10 +5,11 @@ import { contextForQuestion, emitLearnEvent } from '../sync/events';
 import type { LoadedBank } from './use-bank-session';
 
 /** Emits debounced practice learn events (answer/step edits, confidence, skips, hints) from store changes to the current exercise. */
-export function usePracticeEditEvents(store: ScratchStore, loadedBankRef: RefObject<LoadedBank | null>) {
+export function usePracticeEditEvents(store: ScratchStore, loadedBankRef: RefObject<LoadedBank | null>, { enabled = true }: { enabled?: boolean } = {}) {
  const pendingAppEvents = useRef(new Map<string, ReturnType<typeof setTimeout>>());
  const appStoreStateRef = useRef(store.getState());
  useEffect(() => {
+  if (!enabled) return;
   const unsubscribe = store.subscribe(next => {
    const previous = appStoreStateRef.current;
    appStoreStateRef.current = next;
@@ -54,5 +55,5 @@ export function usePracticeEditEvents(store: ScratchStore, loadedBankRef: RefObj
    for (const timer of pendingAppEvents.current.values()) clearTimeout(timer);
    pendingAppEvents.current.clear();
   };
- }, [store]);
+ }, [store, enabled]);
 }

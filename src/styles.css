@@ -1394,3 +1394,19 @@ body:has(#math-scratchpad-redux .sync-panel-floating[role="dialog"])
 }
 
 #math-scratchpad-redux [data-server-editor] { display: contents; }
+
+/* Offline hard-practice environment: local-only shell around the regular notebook. */
+#math-scratchpad-redux .offline-practice { display: flex; flex-direction: column; gap: 12px; }
+#math-scratchpad-redux .offline-practice-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--ms-surface, var(--card)); border: 1px solid var(--ms-border, var(--border)); border-radius: 14px; padding: 10px 14px; }
+#math-scratchpad-redux .offline-practice-bar .toolbar { display: flex; gap: 8px; margin-inline-start: auto; flex-wrap: wrap; }
+#math-scratchpad-redux .offline-practice-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ms-border, var(--border)); border-radius: 999px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+#math-scratchpad-redux .offline-practice-scope { flex-basis: 100%; }
+#math-scratchpad-redux .offline-practice-setup { background: var(--ms-surface, var(--card)); border: 1px solid var(--ms-border, var(--border)); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+#math-scratchpad-redux .offline-practice-preview { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--ms-border, var(--border)); padding-top: 10px; width: 100%; }
+#math-scratchpad-redux .offline-practice-preview .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+#math-scratchpad-redux .offline-practice-error { color: var(--ms-danger, #b3261e); }
+@media (max-width: 479px) {
+  #math-scratchpad-redux .offline-practice-bar { padding: 8px 10px; gap: 6px; }
+  #math-scratchpad-redux .offline-practice-bar .toolbar { margin-inline-start: 0; width: 100%; }
+  #math-scratchpad-redux .offline-practice-bar .toolbar .button { min-height: 44px; }
+}
