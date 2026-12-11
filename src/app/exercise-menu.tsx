@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type RefObject, type SetStateAction } from 'react';
-import { MoreVertical, RotateCcw, Trash2, Copy, ChevronDown, ChevronRight, ClipboardCheck, FileJson2, HardDrive, Download, Upload, HelpCircle, SkipForward, BookOpen, NotebookPen, Cloud, Sun, Moon } from 'lucide-react';
+import { MoreVertical, RotateCcw, Trash2, Copy, ChevronDown, ChevronRight, ClipboardCheck, FileJson2, HardDrive, Download, Upload, HelpCircle, SkipForward, BookOpen, NotebookPen, Cloud, Sun, Moon, WifiOff } from 'lucide-react';
 import type { SessionMeta } from '../model';
 import { Button } from '../shared/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '../shared/ui/dropdown-menu';
@@ -8,16 +8,16 @@ import { applyThemePreference, readThemePreference, THEME_STORAGE_KEY, type Them
 import { BREAKPOINT_MEDIA } from '../shared/lib/breakpoints';
 
 export type ExerciseMenuActions = {
- onCheckCopy: () => void; onExportTutor: () => void; onOpenDriveBank: () => void; onNewProblem: () => void; onToggleSkip: () => void; onLessons: () => void;
+ onCheckCopy: () => void; onExportTutor: () => void; onOpenDriveBank: () => void; onNewProblem: () => void; onToggleSkip: () => void; onLessons: () => void; onOpenOfflinePractice: () => void;
  onEditScales: () => void; onEndSession: () => void; onResetSession: () => void; onShortcuts: () => void; onCloudPreview: () => void; onResetAll: () => void;
  onStartFractions: () => void; onStartDiagnostic: () => void; onUseExample: () => void; onUseCurrentExpression: () => void;
  onCopySession: () => void; onDownloadBackup: () => void; onImportFile: () => void; onImportJson: () => void; onOpenSync: () => void;
 };
 
 /** The header's "Exercise menu" (notebook actions). `open` stays owned by the app shell because it also makes the workspace inert. */
-export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInvoker, skipped, session, syncPanelOpen, setup, backup, actions: a }: {
+export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInvoker, skipped, session, syncPanelOpen, setup, backup, offline, actions: a }: {
  open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; invokerRef: RefObject<HTMLButtonElement | null>; skipped: boolean;
- session: SessionMeta | undefined; syncPanelOpen: boolean; setup: boolean; backup: boolean; actions: ExerciseMenuActions;
+ session: SessionMeta | undefined; syncPanelOpen: boolean; setup: boolean; backup: boolean; /** Isolated local environment: cloud, lesson and assessment entries are hidden. */ offline?: boolean; actions: ExerciseMenuActions;
 }) {
  const menuKeyboardActivation = useRef(false);
  const [menuMore, setMenuMore] = useState(false), [sessionDetailsOpen, setSessionDetailsOpen] = useState(false);
@@ -74,8 +74,10 @@ export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInv
   setMenu(value => !value);
  }
  const practiceMenuActions = <>
-  <DropdownMenuItem onSelect={() => { setMenu(false); a.onStartFractions(); }}>Start Round 1 · 20 fraction questions</DropdownMenuItem>
-  <DropdownMenuItem onSelect={() => { setMenu(false); a.onStartDiagnostic(); }}>Start 30-question diagnostic</DropdownMenuItem>
+  {!offline && <>
+   <DropdownMenuItem onSelect={() => { setMenu(false); a.onStartFractions(); }}>Start Round 1 · 20 fraction questions</DropdownMenuItem>
+   <DropdownMenuItem onSelect={() => { setMenu(false); a.onStartDiagnostic(); }}>Start 30-question diagnostic</DropdownMenuItem>
+  </>}
   <DropdownMenuItem onSelect={() => { setMenu(false); a.onUseExample(); }}>Use example</DropdownMenuItem>
   <DropdownMenuItem onSelect={() => { setMenu(false); a.onUseCurrentExpression(); }}>Use current expression as new problem</DropdownMenuItem>
  </>;
@@ -84,7 +86,7 @@ export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInv
   <DropdownMenuItem onSelect={() => { setMenu(false); a.onDownloadBackup(); }}><Download aria-hidden="true" />Download backup file</DropdownMenuItem>
   <DropdownMenuItem onSelect={() => { setMenu(false); a.onImportFile(); }}><Upload aria-hidden="true" />Import backup file</DropdownMenuItem>
   <DropdownMenuItem onSelect={() => { setMenu(false); a.onImportJson(); }}><Upload aria-hidden="true" />Import session JSON</DropdownMenuItem>
-  <DropdownMenuItem onSelect={() => { setMenu(false); a.onOpenSync(); }}><Cloud aria-hidden="true" />Cloud sync and migration</DropdownMenuItem>
+  {!offline && <DropdownMenuItem onSelect={() => { setMenu(false); a.onOpenSync(); }}><Cloud aria-hidden="true" />Cloud sync and migration</DropdownMenuItem>}
  </>;
  return <DropdownMenu open={menu} onOpenChange={value => { setMenu(value); if (!value) { setMenuMore(false); setSessionDetailsOpen(false); } }}><DropdownMenuTrigger asChild><Button ref={menuInvoker} aria-label="Exercise menu" size="icon" onPointerDown={event => event.preventDefault()} onKeyDown={rememberMenuKeyboardActivation} onClick={toggleMenuFromClick}><MoreVertical aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent aria-label="Notebook actions" className="notebook-menu" onCloseAutoFocus={event => {
     if (syncPanelOpen || setup || backup) event.preventDefault();
@@ -93,10 +95,11 @@ export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInv
    }}>
    <DropdownMenuItem className="menu-primary-action" onSelect={a.onCheckCopy}><ClipboardCheck aria-hidden="true" />Check · Copy for Review</DropdownMenuItem>
    <DropdownMenuItem onSelect={a.onExportTutor}><FileJson2 aria-hidden="true" />Export for tutor (JSON)</DropdownMenuItem>
-   <DropdownMenuItem onSelect={a.onOpenDriveBank}><HardDrive aria-hidden="true" />Google Drive · Question bank</DropdownMenuItem>
+   {!offline && <DropdownMenuItem onSelect={a.onOpenDriveBank}><HardDrive aria-hidden="true" />Google Drive · Question bank</DropdownMenuItem>}
+   <DropdownMenuItem onSelect={() => { setMenu(false); a.onOpenOfflinePractice(); }}><WifiOff aria-hidden="true" /><span lang="fa" dir="rtl">تمرین سخت آفلاین<span className="small menu-description" lang="fa" dir="rtl">با فایل محلی، بدون ارسال داده</span></span></DropdownMenuItem>
    <DropdownMenuItem onSelect={a.onNewProblem}><NotebookPen aria-hidden="true" />New Problem</DropdownMenuItem>
    <DropdownMenuItem onSelect={a.onToggleSkip}>{skipped ? <RotateCcw aria-hidden="true" /> : <SkipForward aria-hidden="true" />}{skipped ? 'Unskip question' : 'Skip question'}</DropdownMenuItem>
-   <DropdownMenuItem onSelect={a.onLessons}><BookOpen aria-hidden="true" />Lessons</DropdownMenuItem>
+   {!offline && <DropdownMenuItem onSelect={a.onLessons}><BookOpen aria-hidden="true" />Lessons</DropdownMenuItem>}
    <DropdownMenuItem onSelect={toggleTheme}>{theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}Switch to {theme === 'dark' ? 'light' : 'dark'} theme</DropdownMenuItem>
    <DropdownMenuItem className="menu-disclosure" aria-expanded={menuMore} aria-controls={menuMore ? 'more-notebook-actions' : undefined} onSelect={event => { event.preventDefault(); setMenuMore(value => !value); }}><span>Show more</span><ChevronDown className={menuMore ? 'menu-chevron menu-chevron-open' : 'menu-chevron'} aria-hidden="true" /></DropdownMenuItem>
    {menuMore && <div id="more-notebook-actions" className="menu-more-content">
@@ -108,7 +111,7 @@ export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInv
      <p className="menu-info-value"><span>Energy</span><span>{session?.energy ?? 'Not set'}</span></p>
      <DropdownMenuItem onSelect={a.onEditScales}>Change</DropdownMenuItem>
     </div>}
-    <DropdownMenuItem onSelect={a.onEndSession}>End session (record end time)</DropdownMenuItem>
+    {!offline && <DropdownMenuItem onSelect={a.onEndSession}>End session (record end time)</DropdownMenuItem>}
     <DropdownMenuItem className="menu-danger" onSelect={a.onResetSession}><RotateCcw aria-hidden="true" />Reset current session</DropdownMenuItem>
 
     {compactMenu ? <>
@@ -153,8 +156,10 @@ export function ExerciseMenu({ open: menu, setOpen: setMenu, invokerRef: menuInv
     <DropdownMenuLabel className="menu-section-heading">Help</DropdownMenuLabel>
     <DropdownMenuItem onSelect={a.onShortcuts}><HelpCircle aria-hidden="true" />Keyboard shortcuts</DropdownMenuItem>
 
-    <DropdownMenuLabel className="menu-section-heading danger-heading">Danger zone</DropdownMenuLabel>
-    {isServerStorageActive() ? <DropdownMenuItem className="menu-danger" onSelect={a.onCloudPreview}><Trash2 aria-hidden="true" /><span>Preview cloud reset impact<span className="small menu-description">Read-only verification; no data is deleted and the question bank is protected.</span></span></DropdownMenuItem> : <DropdownMenuItem className="menu-danger" onSelect={a.onResetAll}><Trash2 aria-hidden="true" />Reset all local storage</DropdownMenuItem>}
+    {!offline && <>
+     <DropdownMenuLabel className="menu-section-heading danger-heading">Danger zone</DropdownMenuLabel>
+     {isServerStorageActive() ? <DropdownMenuItem className="menu-danger" onSelect={a.onCloudPreview}><Trash2 aria-hidden="true" /><span>Preview cloud reset impact<span className="small menu-description">Read-only verification; no data is deleted and the question bank is protected.</span></span></DropdownMenuItem> : <DropdownMenuItem className="menu-danger" onSelect={a.onResetAll}><Trash2 aria-hidden="true" />Reset all local storage</DropdownMenuItem>}
+    </>}
    </div>}
   </DropdownMenuContent></DropdownMenu>;
 }

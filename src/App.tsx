@@ -53,6 +53,7 @@ import { ServerConnectionOverlayContext } from './sync/server-connection-gate';
 
 const DriveBankPanel = lazy(() => import('./features/drive-bank/drive-bank-panel').then(({ DriveBankPanel: panel }) => ({ default: panel })));
 const SyncPanel = lazy(() => import('./sync/sync-panel').then(({ SyncPanel: panel }) => ({ default: panel })));
+const OfflinePracticeEnvironment = lazy(() => import('./features/offline-practice/offline-practice-environment').then(({ OfflinePracticeEnvironment: environment }) => ({ default: environment })));
 
 const EMPTY_SYNC_STATUS = { phase: 'idle' as const, pending: 0, quarantined: 0, driveMirror: null, notionMirror: null };
 const NO_SYNC_SUBSCRIBE = () => () => undefined;
@@ -66,7 +67,8 @@ function freshLessonProgress(lessonId: string): LessonProgress {
  return { lessonId, status: 'learning', currentConceptIndex: 0, currentSectionIndex: 0, completedConceptIds: [], completedSectionIds: [], answeredCheckIds: [], skippedChecks: [], summaryOpen: false, revealedSteps: {}, learnStartedAt: new Date().toISOString() };
 }
 /** `initialBank` is used by isolated browser previews/tests; normal app startup loads through DriveBankPanel. */
-export function App({ initialBank }: { initialBank?: { bank: DriveBank; version: string } } = {}) {
+export function App({ initialBank, offlinePractice, onOfflineExported }: { initialBank?: { bank: DriveBank; version: string }; offlinePractice?: boolean; onOfflineExported?: () => void } = {}) {
+ const offline = !!offlinePractice;
  const layout = useWorkspaceLayout(), wide = layout !== 'phone';
  const setConnectionOverlayOpen = useContext(ServerConnectionOverlayContext);
  const syncRuntime = getDefaultSyncRuntime();
@@ -112,9 +114,10 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
  const bankSession = useBankSession({ initialBank, store, setTimerPaused: setTrackedTimerPaused });
  const { loadedBank, loadedBankRef, bankTransitionRef, chapterTransitioning, lessonProgressRef, lessonProgressById, lessonRemoteRevision, lessonPersistenceMessage, bankReady, prepareBankTransition, updateLessonProgressState, rememberLessonProgress } = bankSession;
  const [activeInspector, setActiveInspector] = useState<'drive' | 'sync' | null>(null);
+ const [offlinePracticeOpen, setOfflinePracticeOpen] = useState(false);
  const driveBankOpen = activeInspector === 'drive';
  const syncPanelOpen = activeInspector === 'sync';
- const [driveBankInitialized, setDriveBankInitialized] = useState(() => !!getDriveConfig().fileId);
+ const [driveBankInitialized, setDriveBankInitialized] = useState(() => !offline && !!getDriveConfig().fileId);
  const [, setDriveBankAvailable] = useState(false);
  const [lessonPickerOpen, setLessonPickerOpen] = useState(false), [lessonScreen, setLessonScreen] = useState<Lesson | null>(null);
  const [referenceLesson, setReferenceLesson] = useState<Lesson | null>(null), [referenceWasRunning, setReferenceWasRunning] = useState(false);
@@ -154,7 +157,7 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
   lesson: lessonScreen?.id ?? 'unknown', section: 'unknown', concept: 'unknown',
  }), [lessonScreen?.id, loadedBank?.version, matchingBank?.bank.chapter?.number, sessionId]);
  const activityTrackerRef = useRef<ActivityTracker | null>(null);
- if (!activityTrackerRef.current) activityTrackerRef.current = new ActivityTracker(practiceEventContext);
+ if (!activityTrackerRef.current) activityTrackerRef.current = new ActivityTracker(practiceEventContext, offline ? { publish: () => undefined } : {});
  const activityTracker = activityTrackerRef.current;
  activityTracker.setBaseContext(practiceEventContext);
  const practiceAttemptCounts = useRef(new Map<string, number>());
@@ -188,7 +191,7 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
   } });
   return () => activityTracker.stopScope(scopeId);
  }, [activityTracker, answerType, currentBankQuestion, ex.id, ex.prompt, ex.source, lessonScreen, loadedBank?.version, matchingBank?.bank.chapter?.number, referenceLesson, sessionId]);
- usePracticeEditEvents(store, loadedBankRef);
+ usePracticeEditEvents(store, loadedBankRef, { enabled: !offline });
  const wellbeing = useWellbeing({ multipleQuestions, sessionId, session: state.doc.session, storageConflict: state.storageState?.kind === 'conflict' || !!serverConflict }), askWellbeing = wellbeing.askWellbeing;
  const lessons = loadedBank?.bank.lessons ?? [];
  const readingPosition = useOptionalReadingPositionContext();
@@ -326,7 +329,7 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
   if (referenceScopeId.current) activityTracker.stopScope(referenceScopeId.current);
   referenceScopeId.current = scopeId;
   activityTracker.startScope({ id: scopeId, openType: 'lesson_open', closeType: 'lesson_close', context, fields: { itemId: lesson.id, questionText: lesson.title } });
-  emitLearnEvent(context, { type: 'chunk_read', itemId: lesson.id, questionText: lesson.title, note: 'Read-only lesson reference opened.' });
+  if (!offline) emitLearnEvent(context, { type: 'chunk_read', itemId: lesson.id, questionText: lesson.title, note: 'Read-only lesson reference opened.' });
   setReferenceLesson(lesson);
  }
  function closeReference(targetExerciseId?: string) {
@@ -550,12 +553,13 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
    }
   }
   const data = buildTutorExport(doc, new Date(), lessonExport), text = JSON.stringify(data, null, 2);
-  emitLearnEvent(sessionEventContext, { type: 'report_generated', itemId: `session:${data.session_id}`, note: 'Tutor export generated.' });
+  if (!offline) emitLearnEvent(sessionEventContext, { type: 'report_generated', itemId: `session:${data.session_id}`, note: 'Tutor export generated.' });
   const copiedOk = await writeClipboard(text), saved = downloadText(`math-session-${data.session_id}.json`, text);
   if (!copiedOk) { jsonForm.reset({ json: text }); openInlinePanel('backup'); }
   dispatch(actions.notice(`Tutor export ready${copiedOk ? ' · copied' : ''}${saved ? ' · downloaded' : ''}.`));
+  if (offline) onOfflineExported?.();
  }
- function downloadBackup() { const saved = downloadText(`math-scratchpad-backup-${stamp()}.json`, serialize(store.getState())); if (saved) emitLearnEvent(sessionEventContext, { type: 'backup_created', itemId: `session:${sessionId || 'unknown'}` }); dispatch(actions.notice(saved ? 'Backup file downloaded.' : 'Download blocked. Use Session JSON to copy the backup.')); }
+ function downloadBackup() { const saved = downloadText(`math-scratchpad-backup-${stamp()}.json`, serialize(store.getState())); if (saved && !offline) emitLearnEvent(sessionEventContext, { type: 'backup_created', itemId: `session:${sessionId || 'unknown'}` }); dispatch(actions.notice(saved ? 'Backup file downloaded.' : 'Download blocked. Use Session JSON to copy the backup.')); }
  async function importFile(file: File | undefined) {
   if (!file) return;
   try { if (file.size > 1000000) throw Error('Backup file is too large.'); const raw = JSON.parse(await file.text()); requestSessionImport(migrateChatDiagnosticSession(raw) ?? validateSession(raw), file.name); }
@@ -569,7 +573,7 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
   if (!request) return;
   const current = store.getState();
   const previous = { doc: current.doc, prefs: current.prefs };
-  emitLearnEvent(sessionEventContext, { type: 'backup_restored', itemId: request.source });
+  if (!offline) emitLearnEvent(sessionEventContext, { type: 'backup_restored', itemId: request.source });
   dispatch(actions.load(request.payload));
   setSessionImportUndo({ previous, importedSnapshot: importUndoFingerprint(store.getState()) });
   setPendingSessionImport(null);
@@ -588,10 +592,11 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
  }
  function confirmReset() {
   const kind = resetKind; setResetKind(null);
-  if (kind === 'session') { emitLearnEvent(sessionEventContext, { type: 'session_reset', itemId: sessionId || undefined }); dispatch(actions.resetSession()); setShowResults(false); setManual(''); }
-  else if (kind === 'all') { emitLearnEvent(sessionEventContext, { type: 'session_reset', itemId: sessionId || undefined, note: 'All local storage cleared.' }); if (store.clearStorage) store.clearStorage(); else clearAppStorage(); window.location.reload(); }
+  if (kind === 'session') { if (!offline) emitLearnEvent(sessionEventContext, { type: 'session_reset', itemId: sessionId || undefined }); dispatch(actions.resetSession()); setShowResults(false); setManual(''); }
+  else if (kind === 'all' && !offline) { emitLearnEvent(sessionEventContext, { type: 'session_reset', itemId: sessionId || undefined, note: 'All local storage cleared.' }); if (store.clearStorage) store.clearStorage(); else clearAppStorage(); window.location.reload(); }
  }
  function recordPracticeAttempt() {
+  if (offline) return; // The isolated offline practice never emits learning events.
   if (ex.diagnosticId !== undefined) return; // The diagnostic result event is emitted after the reliable checker runs.
   const steps = ex.steps.filter(step => !stepIsBlank(step)).map(step => stepLatex(step).slice(0, 4_000)).slice(0, 40);
   const answer = answerType === 'true_false_why'
@@ -683,7 +688,7 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
   const entry = state.doc.exercises.find(x => x.diagnosticId === question.id); return { question, result: !entry || entry.skipped ? null : gradeDiagnostic(entry, question) };
  }), [showResults, exam, questionBank, state.doc]);
  useEffect(() => {
-  if (!showResults || !exam || !examGrades.length) return;
+  if (offline || !showResults || !exam || !examGrades.length) return;
   const snapshot = examGrades.map(({ question, result }) => {
    const entry = state.doc.exercises.find(item => item.diagnosticId === question.id);
    return [question.id, result?.numeric ?? 'skipped', entry?.answerText ?? '', entry?.steps.map(step => stepLatex(step)) ?? []];
@@ -710,14 +715,19 @@ export function App({ initialBank }: { initialBank?: { bank: DriveBank; version:
  const activeMathfield = mathfieldForStep(state.doc.cursor.stepId);
  const canUndo = !!activeMathfield?.canUndo() || state.past.some(d => d.exerciseId === ex.id);
  const canRedo = !!activeMathfield?.canRedo() || state.future.some(d => d.exerciseId === ex.id);
+ // The offline environment mounts its own isolated store; the regular notebook (and its session) stays untouched.
+ if (offlinePracticeOpen && !offline) {
+  return <Suspense fallback={<div role="status" aria-live="polite">Loading offline practice…</div>}><OfflinePracticeEnvironment onExit={() => setOfflinePracticeOpen(false)} /></Suspense>;
+ }
   const mathTools = <MathTools wide={wide} canUndo={canUndo} canRedo={canRedo} onUndo={() => { if (!undoMathfield(state.doc.cursor.stepId)) dispatch(actions.undo()); focusEditor(); }} onRedo={() => { if (!redoMathfield(state.doc.cursor.stepId)) dispatch(actions.redo()); focusEditor(); }} onInsert={insert} onMore={openInsert} workspaceTemplate={workspaceTemplate} onWorkspaceTemplateChange={changeWorkspaceTemplate} />;
  return <main ref={editorRoot} className="scratchpad" data-layout={layout} inert={modalOpen || menu} aria-busy={chapterTransitioning} aria-label="Math Scratchpad" lang="en" dir="ltr" tabIndex={0} onKeyDownCapture={keyboard}>
   <div className="app-content" hidden={!!lessonScreen} inert={modalOpen}>
-  <AppHeader batch={batch} answeredCount={answeredCount} skippedCount={skippedCount} totalQuestions={state.doc.exercises.length} savedAt={state.savedAt} storageState={state.storageState} syncStatus={syncStatus} showKeyboardToggle={isMathAnswer} keyboardOpen={state.keyboardOpen} onToggleKeyboard={() => { const open = !state.keyboardOpen; writeKeyboardChoice(open); dispatch(actions.keyboard(open)); if (open) requestAnimationFrame(focusEditor); }}>
-   <ExerciseMenu open={menu} setOpen={setMenu} invokerRef={menuInvoker} skipped={!!ex.skipped} session={state.doc.session} syncPanelOpen={syncPanelOpen} setup={setup} backup={backup} actions={{
+  <AppHeader batch={batch} answeredCount={answeredCount} skippedCount={skippedCount} totalQuestions={state.doc.exercises.length} savedAt={state.savedAt} storageState={state.storageState} syncStatus={syncStatus} showKeyboardToggle={isMathAnswer} keyboardOpen={state.keyboardOpen} onToggleKeyboard={() => { const open = !state.keyboardOpen; writeKeyboardChoice(open); dispatch(actions.keyboard(open)); if (open) requestAnimationFrame(focusEditor); }} localMode={offline}>
+   <ExerciseMenu open={menu} setOpen={setMenu} invokerRef={menuInvoker} skipped={!!ex.skipped} session={state.doc.session} syncPanelOpen={syncPanelOpen} setup={setup} backup={backup} offline={offline} actions={{
     onCheckCopy: () => request('copy'),
     onExportTutor: () => { void exportTutor(); },
     onOpenDriveBank: () => openDriveBank(),
+    onOpenOfflinePractice: () => setOfflinePracticeOpen(true),
     onNewProblem: () => openInlinePanel('new'),
     onToggleSkip: () => dispatch(actions.setSkipped(!ex.skipped)),
     onLessons: () => setLessonPickerOpen(true),

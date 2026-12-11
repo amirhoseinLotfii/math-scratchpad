@@ -18,6 +18,7 @@ import { isServerResetStatusVerified, LEARNING_RESET_REQUIRED_EVENT } from './sy
 import { ReadingPositionProvider } from './features/progress/reading-position-context';
 import { initializeReadingPositionSync } from './features/progress/reading-position-sync';
 import { initializeThemePreference } from './shared/lib/ui-prefs';
+import { registerOfflineShell } from './features/offline-practice/register-offline-shell';
 import './fonts.css';
 import './styles/globals.css';
 import './styles.css';
@@ -97,6 +98,8 @@ function launchApp(showConnectionStatus = false) {
 
 void (async () => {
   initializeThemePreference();
+  // Offline app shell: after one online visit the notebook opens without a network.
+  registerOfflineShell();
   // Run the production reset before IndexedDB is hydrated or any sync runtime starts.
   if (import.meta.env.PROD) await prepareLocalLearningReset();
   // Keep the durable browser database as the primary store in every environment.
