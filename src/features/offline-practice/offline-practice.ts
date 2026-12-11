@@ -78,24 +78,34 @@ export function offlinePracticeStorageKeys(bankId?: string): string[] {
   return keys;
 }
 
-/** Removes every app-controlled record of this offline practice. Returns keys that could not be removed, if any. */
-export async function clearOfflinePracticeData(bankId?: string): Promise<{ cleared: string[]; remaining: string[] }> {
+/** Removes every app-controlled record of this offline practice. Success is only claimed after the durable IndexedDB write completed and a read-back confirmed it. */
+export async function clearOfflinePracticeData(bankId?: string): Promise<{ cleared: string[]; remaining: string[]; error: string }> {
   const target = storage();
   const keys = offlinePracticeStorageKeys(bankId);
   const cleared: string[] = [], remaining: string[] = [];
+  let error = '';
   if (target) {
     for (const key of keys) {
-      try { target.removeItem(key); } catch { /* verified below */ }
+      try { target.removeItem(key); } catch { /* the read-back below reports the truth */ }
     }
-    await flushLearningStorage().catch(() => undefined);
+    try {
+      await flushLearningStorage();
+    } catch {
+      // A failed durable delete must never look like success: the in-memory facade may already
+      // show the keys as gone while IndexedDB still holds them.
+      error = 'حذف پایدار در IndexedDB ناموفق بود؛ داده‌های این تمرین ممکن است همچنان ذخیره شده باشند.';
+      remaining.push(...keys);
+      return { cleared, remaining, error };
+    }
     for (const key of keys) {
       if (safeGet(target, key) === null) cleared.push(key);
       else remaining.push(key);
     }
   } else {
     remaining.push(...keys);
+    error = 'ذخیره‌سازی مرورگر در دسترس نیست؛ داده‌های این تمرین از این مرورگر حذف نشد.';
   }
-  return { cleared, remaining };
+  return { cleared, remaining, error };
 }
 
 function safeGet(target: Storage, key: string): string | null {
