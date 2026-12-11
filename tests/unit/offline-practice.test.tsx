@@ -14,6 +14,7 @@ import {
   summarizeOfflineBank,
 } from '../../src/features/offline-practice/offline-practice';
 import { createOfflinePracticeStore } from '../../src/features/offline-practice/offline-practice-store';
+import { registerOfflineShell } from '../../src/features/offline-practice/register-offline-shell';
 import { actions } from '../../src/store';
 import { stepLatex } from '../../src/model';
 import { findForbiddenKey } from '../../src/features/drive-bank/drive-bank';
@@ -137,6 +138,29 @@ describe('offline practice cleanup isolation', () => {
     } finally {
       spy.mockRestore();
       storage.removeItem(OFFLINE_PRACTICE_BANK_KEY);
+    }
+  });
+});
+
+describe('offline app-shell registration', () => {
+  it('registers the service worker only in production builds, never in dev or tests', () => {
+    const register = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
+    try {
+      const env = import.meta.env as { PROD?: boolean };
+      const previousProd = env.PROD;
+      try {
+        env.PROD = false;
+        registerOfflineShell();
+        expect(register).not.toHaveBeenCalled();
+        env.PROD = true;
+        registerOfflineShell();
+        expect(register).toHaveBeenCalledTimes(1);
+      } finally {
+        env.PROD = previousProd;
+      }
+    } finally {
+      delete (navigator as { serviceWorker?: unknown }).serviceWorker;
     }
   });
 });
