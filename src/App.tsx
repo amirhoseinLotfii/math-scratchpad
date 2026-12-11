@@ -115,6 +115,16 @@ export function App({ initialBank, offlinePractice, onOfflineExported }: { initi
  const { loadedBank, loadedBankRef, bankTransitionRef, chapterTransitioning, lessonProgressRef, lessonProgressById, lessonRemoteRevision, lessonPersistenceMessage, bankReady, prepareBankTransition, updateLessonProgressState, rememberLessonProgress } = bankSession;
  const [activeInspector, setActiveInspector] = useState<'drive' | 'sync' | null>(null);
  const [offlinePracticeOpen, setOfflinePracticeOpen] = useState(false);
+ // While the local-only practice environment is open, the browser sync runtime is
+ // paused: no reset-status poll, no outbox flush, no wake-triggered requests. On
+ // exit it restarts with the normal, already-existing sync policy.
+ useEffect(() => {
+  if (!offlinePracticeOpen || offline) return;
+  const runtime = getDefaultSyncRuntime();
+  if (!runtime) return;
+  runtime.stop();
+  return () => { void runtime.start().catch(() => undefined); };
+ }, [offlinePracticeOpen, offline]);
  const driveBankOpen = activeInspector === 'drive';
  const syncPanelOpen = activeInspector === 'sync';
  const [driveBankInitialized, setDriveBankInitialized] = useState(() => !offline && !!getDriveConfig().fileId);
